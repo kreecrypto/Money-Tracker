@@ -75,14 +75,33 @@ export async function correctConfirmedRecipient(id:string,recipient:string|null)
     '&status=eq.confirmed','PATCH',{recipient});
   return rows.length>0;
 }
-export async function pendingDrafts(){
-  return await db(table+'?owner_key=eq.'+esc(ownerKey())+
-    '&status=eq.pending&select=id,amount_satang,type,transaction_date,category,note,method,source_label,created_at,transaction_time,recipient&order=created_at.desc&limit=50','GET');
+/** Fetch the complete owner-scoped ledger rather than silently hiding rows after
+ * a fixed limit. An immutable UUID cursor avoids offset drift during review.
+ * New rows arriving mid-scan are picked up by the next normal sync. */
+async function listDrafts(status:'pending'|'confirmed'){
+  const owner=esc(ownerKey());
+  const columns='id,amount_satang,type,transaction_date,category,note,method,source_label,created_at,reviewed_at,transaction_time,recipient';
+  const rows:IPhoneDraft[]=[];
+  let cursor='';
+  const pageSize=100;
+  for(;;){
+    const page=await db(table+'?owner_key=eq.'+owner+'&status=eq.'+status+
+      '&select='+columns+'&order=id.asc&limit='+pageSize+(cursor?'&id=gt.'+esc(cursor):''),'GET');
+    if(!Array.isArray(page))throw new Error('INVALID_LEDGER_PAGE');
+    if(!page.length)break;
+    const next=page[page.length-1].id;
+    if(!next||next<=cursor)throw new Error('INVALID_LEDGER_CURSOR');
+    rows.push(...page);
+    cursor=next;
+  }
+  return rows.sort((a,b)=>{
+    const aTime=status==='pending'?a.created_at:a.reviewed_at;
+    const bTime=status==='pending'?b.created_at:b.reviewed_at;
+    return (bTime?Date.parse(bTime):Infinity)-(aTime?Date.parse(aTime):Infinity)||a.id.localeCompare(b.id);
+  });
 }
-export async function confirmedDrafts(){
-  return await db(table+'?owner_key=eq.'+esc(ownerKey())+
-    '&status=eq.confirmed&select=id,amount_satang,type,transaction_date,category,note,method,source_label,created_at,reviewed_at,transaction_time,recipient&order=reviewed_at.desc&limit=500','GET');
-}
+export async function pendingDrafts(){return listDrafts('pending');}
+export async function confirmedDrafts(){return listDrafts('confirmed');}
 export async function reviewDraft(id:string,decision:'confirm'|'discard',entry?:{
   type:EntryType;amountSatang:number;date:string;category:string;note:string;method:Method;
   time?:string|null;recipient?:string|null;
