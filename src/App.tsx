@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from 'react';
-import {ArrowDownLeft,ArrowRight,ArrowUpRight,BarChart3,CalendarDays,Check,ScanLine,ChevronLeft,ChevronRight,CloudOff,Download,FileSpreadsheet,Menu,MoreHorizontal,Pencil,Plus,Search,Settings as SettingsIcon,ShieldCheck,Trash2,TrendingDown,Upload,Wallet,WalletCards,X,House,ReceiptText,UtensilsCrossed,ShoppingBag,TrainFront,HandCoins,Ellipsis,} from 'lucide-react';
+import {ArrowDownLeft,ArrowRight,ArrowUpRight,BarChart3,CalendarDays,Check,ScanLine,ChevronLeft,ChevronRight,CloudOff,Download,FileSpreadsheet,Menu,MoreHorizontal,Pencil,Plus,Search,Settings as SettingsIcon,ShieldCheck,Trash2,TrendingDown,Upload,Wallet,WalletCards,X,ReceiptText,} from 'lucide-react';
+import CategoryGlyph from './TransactionIcon';
 import {baht,DEFAULT_SETTINGS,EXPENSE_CATEGORIES,expenseByCategory,INCOME_CATEGORIES,lastMonths,METHODS,monthLocal,monthly,summarize,todayLocal,toSatang,transactionDisplayName,matchesTransactionSearch,type EntryType,type Method,type Settings,type Transaction} from './lib/finance';
 import {deleteTransaction,loadSettings,loadTransactions,replaceAll,saveSettings,saveTransaction,loadPendingSlips,savePendingSlip,deletePendingSlip,applySuggestedCategories} from './lib/storage';
 import {makePendingSlip,pendingToSlipFields,matchingPendingBySlipHash,type PendingSlip} from './lib/pendingSlips';
@@ -50,14 +51,6 @@ function spendingGradient(totals:readonly number[],grandTotal:number):string{
   if(cursor<100)parts.push(`${SPENDING_COLORS[4]} ${cursor.toFixed(3)}% 100%`);
   return `conic-gradient(${parts.join(',')})`;
 }
-function CategoryGlyph({category,type}:{category:string;type:EntryType}){
-  const food=/อาหาร|ข้าว|กาแฟ|เครื่องดื่ม|ร้าน|restaurant|cafe/i.test(category);
-  const shop=/ซื้อ|ช้อป|สินค้า|shopping|shopee/i.test(category);
-  const transport=/เดินทาง|รถ|ขนส่ง|bts|mrt/i.test(category);
-  const home=/บ้าน|ที่อยู่|น้ำ|ไฟ|ค่าเช่า/i.test(category);
-  const Icon=type==='income'?HandCoins:food?UtensilsCrossed:shop?ShoppingBag:transport?TrainFront:home?House:Ellipsis;
-  return <span className={`money-category-icon ${type==='income'?'cat-income':food?'cat-food':shop?'cat-shopping':transport?'cat-transport':home?'cat-home':'cat-other'}`} aria-hidden="true"><Icon size={19} strokeWidth={2}/></span>;
-}
 const uuid=()=>typeof crypto!=='undefined'&&'randomUUID' in crypto?crypto.randomUUID():`${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
 function Logo(){return <div className="brand"><img className="reference-sidebar-brand" src={brandSprout} alt=""/><span className="brand-text">เงินวันนี้</span></div>}
@@ -90,7 +83,7 @@ function TransactionRow({entry,onEdit,onDelete,readOnly=false}:{entry:Transactio
   useEffect(()=>{if(detail)hasOpenedDetail.current=true;else if(hasOpenedDetail.current)detailTriggerRef.current?.focus();},[detail]);
   return <div className="transaction-with-receipt"><div className="transaction-row">
     <button type="button" className="transaction-open" aria-label={`ดูรายละเอียด ${transactionDisplayName(entry)} ${entry.type==='income'?'รายรับ':'รายจ่าย'} ฿${baht(entry.amountSatang)}`} onClick={event=>{detailTriggerRef.current=event.currentTarget;setDetail(true);}}>
-    <CategoryGlyph category={entry.category} type={entry.type}/>
+    <CategoryGlyph category={entry.category} type={entry.type} note={entry.note}/>
     <div className="transaction-copy"><strong>{entry.id.startsWith('iphone-')&&!entry.recipient&&!entry.sender?'รอตรวจชื่อคู่รายการ':transactionDisplayName(entry)}</strong><span>{emailLedgerCategory(entry)}{entry.type==='expense'&&entry.sender?` · จาก ${entry.sender}`:''}{entry.type==='income'&&entry.sender&&entry.recipient?` · ถึง ${entry.recipient}`:''}{entry.id.startsWith('email-')?' · มีคำชี้แจงและหลักฐาน':entry.note?` · ${entry.note}`:''} <i>·</i> {METHODS[entry.method]}</span></div>
     <div className="transaction-end"><b className={entry.type==='income'?'positive':'negative'}>{entry.type==='income'?'+':'−'}฿{baht(entry.amountSatang)}</b><span>{dateText(entry.date)}{entry.time?` · ${entry.time} น.`:""}</span></div>
     </button>

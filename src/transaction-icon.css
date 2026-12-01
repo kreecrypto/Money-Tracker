@@ -1,0 +1,14 @@
+/* Shared semantic palette; preserve the existing row sizes and shapes. */
+.expense-type-icon[data-kind]{background:#eaf0f2;color:#455a64;}
+.expense-type-icon[data-kind="income"]{background:#def6e8;color:#126e49;}
+.expense-type-icon[data-kind="food"]{background:#ffeadb;color:#a64717;}
+.expense-type-icon[data-kind="shopping"]{background:#ffe5e7;color:#b43b50;}
+.expense-type-icon[data-kind="transport"]{background:#e1edff;color:#245eaa;}
+.expense-type-icon[data-kind="home"]{background:#e5ecff;color:#5155a5;}
+.expense-type-icon[data-kind="health"]{background:#ffe6eb;color:#b43b50;}
+.expense-type-icon[data-kind="entertainment"]{background:#f0e8fc;color:#7541a1;}
+.expense-type-icon[data-kind="education"]{background:#e1edff;color:#245eaa;}
+.expense-type-icon[data-kind="debt"]{background:#fff0d9;color:#925514;}
+.expense-type-icon[data-kind="wallet"]{background:#fff0d9;color:#925514;}
+.expense-type-icon[data-kind="transfer"]{background:#e5ecff;color:#5155a5;}
+.expense-type-icon[data-kind="payment"]{background:#e3f3ef;color:#126e49;}
