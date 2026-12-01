@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from 'react';
-import {ArrowDownLeft,ArrowRight,ArrowUpRight,BarChart3,CalendarDays,Check,ScanLine,ChevronLeft,ChevronRight,CloudOff,Download,FileSpreadsheet,Menu,MoreHorizontal,Pencil,Plus,Search,Settings as SettingsIcon,ShieldCheck,Trash2,TrendingDown,Upload,Wallet,WalletCards,X,House,ReceiptText,UtensilsCrossed,ShoppingBag,TrainFront,HandCoins,Ellipsis,} from 'lucide-react';
+import {ArrowDownLeft,ArrowRight,ArrowUpRight,BarChart3,CalendarDays,Check,ScanLine,ChevronLeft,ChevronRight,CloudOff,Download,FileSpreadsheet,Menu,MoreHorizontal,Pencil,Plus,Search,Settings as SettingsIcon,ShieldCheck,Trash2,TrendingDown,Upload,Wallet,WalletCards,X,ReceiptText,} from 'lucide-react';
+import CategoryGlyph from './TransactionIcon';
 import {baht,DEFAULT_SETTINGS,EXPENSE_CATEGORIES,expenseByCategory,INCOME_CATEGORIES,lastMonths,METHODS,monthLocal,monthly,summarize,todayLocal,toSatang,transactionDisplayName,matchesTransactionSearch,type EntryType,type Method,type Settings,type Transaction} from './lib/finance';
 import {deleteTransaction,loadSettings,loadTransactions,replaceAll,saveSettings,saveTransaction,loadPendingSlips,savePendingSlip,deletePendingSlip,applySuggestedCategories} from './lib/storage';
 import {makePendingSlip,pendingToSlipFields,matchingPendingBySlipHash,type PendingSlip} from './lib/pendingSlips';
@@ -50,14 +51,6 @@ function spendingGradient(totals:readonly number[],grandTotal:number):string{
   if(cursor<100)parts.push(`${SPENDING_COLORS[4]} ${cursor.toFixed(3)}% 100%`);
   return `conic-gradient(${parts.join(',')})`;
 }
-function CategoryGlyph({category,type}:{category:string;type:EntryType}){
-  const food=/อาหาร|ข้าว|กาแฟ|เครื่องดื่ม|ร้าน|restaurant|cafe/i.test(category);
-  const shop=/ซื้อ|ช้อป|สินค้า|shopping|shopee/i.test(category);
-  const transport=/เดินทาง|รถ|ขนส่ง|bts|mrt/i.test(category);
-  const home=/บ้าน|ที่อยู่|น้ำ|ไฟ|ค่าเช่า/i.test(category);
-  const Icon=type==='income'?HandCoins:food?UtensilsCrossed:shop?ShoppingBag:transport?TrainFront:home?House:Ellipsis;
-  return <span className={`money-category-icon ${type==='income'?'cat-income':food?'cat-food':shop?'cat-shopping':transport?'cat-transport':home?'cat-home':'cat-other'}`} aria-hidden="true"><Icon size={19} strokeWidth={2}/></span>;
-}
 const uuid=()=>typeof crypto!=='undefined'&&'randomUUID' in crypto?crypto.randomUUID():`${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
 function Logo(){return <div className="brand"><img className="reference-sidebar-brand" src={brandSprout} alt=""/><span className="brand-text">เงินวันนี้</span></div>}
@@ -90,7 +83,7 @@ function TransactionRow({entry,onEdit,onDelete,readOnly=false}:{entry:Transactio
   useEffect(()=>{if(detail)hasOpenedDetail.current=true;else if(hasOpenedDetail.current)detailTriggerRef.current?.focus();},[detail]);
   return <div className="transaction-with-receipt"><div className="transaction-row">
     <button type="button" className="transaction-open" aria-label={`ดูรายละเอียด ${transactionDisplayName(entry)} ${entry.type==='income'?'รายรับ':'รายจ่าย'} ฿${baht(entry.amountSatang)}`} onClick={event=>{detailTriggerRef.current=event.currentTarget;setDetail(true);}}>
-    <CategoryGlyph category={entry.category} type={entry.type}/>
+    <CategoryGlyph category={entry.category} type={entry.type} note={entry.note}/>
     <div className="transaction-copy"><strong>{entry.id.startsWith('iphone-')&&!entry.recipient&&!entry.sender?'รอตรวจชื่อคู่รายการ':transactionDisplayName(entry)}</strong><span>{emailLedgerCategory(entry)}{entry.type==='expense'&&entry.sender?` · จาก ${entry.sender}`:''}{entry.type==='income'&&entry.sender&&entry.recipient?` · ถึง ${entry.recipient}`:''}{entry.id.startsWith('email-')?' · มีคำชี้แจงและหลักฐาน':entry.note?` · ${entry.note}`:''} <i>·</i> {METHODS[entry.method]}</span></div>
     <div className="transaction-end"><b className={entry.type==='income'?'positive':'negative'}>{entry.type==='income'?'+':'−'}฿{baht(entry.amountSatang)}</b><span>{dateText(entry.date)}{entry.time?` · ${entry.time} น.`:""}</span></div>
     </button>
@@ -337,16 +330,20 @@ function LiveApp(){
       if(running||document.visibilityState!=='visible'||!iphoneConfigured()||!iphoneConnected())return;
       running=true;
       try{
-        const [result,drafts]=await Promise.all([iphoneSync(),iphoneDrafts()]);
-        setIphonePending(drafts.length);
-        setIphoneSyncError(result.invalid>0
-          ?'รายการจาก iPhone '+result.invalid+' รายการมีข้อมูลไม่ถูกต้องและยังไม่ถูกนำเข้า'
+        const [ledger,drafts]=await Promise.allSettled([iphoneSync(),iphoneDrafts()]);
+        // Do not hide a successful ledger import when the review endpoint fails.
+        setIphonePending(drafts.status==='fulfilled'?drafts.value.length:null);
+        if(ledger.status==='fulfilled')setItems(await loadTransactions());
+        if(ledger.status==='rejected')throw ledger.reason;
+        if(drafts.status==='rejected')throw drafts.reason;
+        setIphoneSyncError(ledger.value.invalid>0
+          ?'รายการจาก Cloud '+ledger.value.invalid+' รายการมีข้อมูลไม่ถูกต้องและยังไม่ถูกนำเข้า'
           :'');
-        if(result.imported>0)await reload();
       }catch(e){
         const reason=e instanceof Error?e.message:'ไม่สามารถเชื่อมต่อได้';
         setIphoneSyncError(reason);
-        console.warn('[iphone] sync unavailable',reason);
+        if(!iphoneConnected())setIphonePending(null);
+        console.warn('[iphone] sync unavailable');
       }
       finally{running=false;}
     };
@@ -355,7 +352,8 @@ function LiveApp(){
     const interval=window.setInterval(()=>{void sync();},60_000);
     document.addEventListener('visibilitychange',onVisible);
     window.addEventListener('focus',onVisible);
-    return()=>{window.clearInterval(interval);document.removeEventListener('visibilitychange',onVisible);window.removeEventListener('focus',onVisible);};
+    window.addEventListener('online',onVisible);
+    return()=>{window.clearInterval(interval);document.removeEventListener('visibilitychange',onVisible);window.removeEventListener('focus',onVisible);window.removeEventListener('online',onVisible);};
   },[reload]);
   useEffect(()=>{if(!toast)return;const id=window.setTimeout(()=>setToast(''),3500);return()=>window.clearTimeout(id);},[toast]);
   const selected=useMemo(()=>monthly(items,month),[items,month]);
@@ -487,7 +485,7 @@ function LiveApp(){
   if(loadingError) return <div className="loading-screen"><span>⚠️</span><h2>ไม่สามารถเปิดข้อมูลได้</h2><p>{loadingError}</p><button className="btn btn-primary" onClick={()=>window.location.reload()}>ลองอีกครั้ง</button></div>;
   return <div className="app-shell"><a href="#main-content" className="skip-link">ข้ามไปยังเนื้อหาหลัก</a><aside className="sidebar" inert={modalOpen}><Logo/><nav aria-label="เมนูหลัก">{navItems.map(({key,label,icon:Icon})=><button key={key} className={`nav-item ${view===key?'active':''}`} aria-label={label} aria-current={view===key?'page':undefined} onClick={()=>{if(key==='transactions'){setReviewBucket(null);setInboxTab(false);setSlipInboxTab(false);}setView(key);}}><Icon size={19} strokeWidth={1.9}/><span>{label}</span>{view===key&&<span className="nav-active-indicator"/>}</button>)}</nav><div className="sidebar-spacer"/></aside>
     <div className="app-body" inert={modalOpen}><header className={`topbar ${view==='home'?'topbar-home home-v2-topbar':''}`}>{view==='home'
-      ?<HomeTopbar pendingCount={pendingSlips.length+(iphonePending||0)} onUpload={openAdd} onNotifications={()=>{if(pendingSlips.length)openPendingSlips();else if(iphonePending&&iphonePending>0)openReview();else setToast('ยังไม่มีรายการที่ต้องตรวจในตอนนี้');}} onSettings={()=>setView('settings')}/>
+      ?<HomeTopbar pendingCount={pendingSlips.length+(iphonePending||0)} onUpload={openAdd} onNotifications={()=>{if(pendingSlips.length)openPendingSlips();else if(iphonePending&&iphonePending>0)openReview();else if(iphoneSyncError)setToast('ตรวจรายการจาก Cloud ไม่สำเร็จ · ดูการเชื่อมต่อในตั้งค่า');else if(iphonePending===null){setView('settings');setToast('ตรวจการเชื่อมต่อ Cloud ก่อนดูรายการรอตรวจ');}else setToast('ยังไม่มีรายการที่ต้องตรวจในตอนนี้');}} onSettings={()=>setView('settings')}/>
       :<><div className="topbar-left"><div className="ref-topbar-copy"><h1>{pageLabels[view]}</h1></div></div><div className="topbar-actions"><div className="today-chip"><CalendarDays size={16}/><span>{dateText(todayLocal())}</span></div><button className="btn btn-primary top-add" onClick={openAdd}><ScanLine size={18}/> <span>อัปโหลดสลิป</span></button></div></>}</header>
     <main id="main-content" className="main-content" tabIndex={-1}>
       {updateAvailable&&<div className="app-update-notice" role="status"><div><strong>มีแอปเวอร์ชันใหม่พร้อมใช้งาน</strong><span>อัปเดตหน้าเว็บโดยไม่ลบรายการที่บันทึกในเครื่อง</span></div><button type="button" className="btn btn-primary" onClick={()=>window.location.reload()}>โหลดเวอร์ชันใหม่</button></div>}
@@ -517,7 +515,7 @@ function LiveApp(){
           {(settings.ownerNames||[]).length===0&&<div className="mt-home-advisory"><div><strong>ตั้งชื่อเจ้าของบัญชีก่อนอ่านสลิป</strong><p>ช่วยระบุเงินเข้าและเงินออกให้ตรงกับชื่อบนสลิป</p></div><button type="button" onClick={()=>setView('settings')}>ตั้งชื่อของฉัน <ArrowRight size={16}/></button></div>}
           {pendingSlips.length>0&&<div className="mt-home-advisory mt-home-review pending-home-alert"><div><strong>มีสลิปรอตรวจ {pendingSlips.length} รายการ</strong><p>รายการที่ยังไม่ตรวจจะไม่รวมในยอดเงิน</p></div><button type="button" onClick={openPendingSlips}>ตรวจรายการ <ArrowRight size={16}/></button></div>}
           {items.length>=5&&Date.now()-lastBackupAt>30*24*60*60*1000&&<div className="mt-home-advisory"><div><strong>สำรองข้อมูลการเงิน</strong><p>ข้อมูลในเครื่องอาจสูญหายหากล้างข้อมูลของ Safari</p></div><button type="button" onClick={exportJson}>สำรองข้อมูล</button></div>}
-          {iphoneConfigured()&&iphoneConnected()&&iphoneSyncError&&<div className="mt-home-advisory"><div><strong>ซิงก์จาก iPhone ไม่สำเร็จ</strong><p>รายการเดิมในเครื่องยังใช้งานได้</p></div><button type="button" onClick={()=>setView('settings')}>ดูการเชื่อมต่อ</button></div>}
+          {iphoneSyncError&&<div className="mt-home-advisory"><div><strong>ซิงก์ข้อมูล Cloud ไม่สำเร็จ</strong><p>{iphoneSyncError} · รายการเดิมในเครื่องยังใช้งานได้</p></div><button type="button" onClick={()=>setView('settings')}>ดูการเชื่อมต่อ</button></div>}
         </div>
         <ReportPanels items={items} month={month} settings={settings} onSettings={()=>setView('settings')} onExport={exportCsv}/>
         <details className="mt-report-advanced">

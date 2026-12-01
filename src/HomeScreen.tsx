@@ -3,8 +3,8 @@ import {createPortal} from 'react-dom';
 import {
   ArrowRight, ArrowDownLeft, ArrowUpRight, Bell, Camera, CalendarDays,
   ChevronDown, CircleUserRound,
-  UtensilsCrossed, ShoppingBag, TrainFront, HandCoins, Ellipsis,
 } from 'lucide-react';
+import TransactionIcon from './TransactionIcon';
 import {baht, METHODS, transactionDisplayName, type Transaction} from './lib/finance';
 import {emailLedgerEvidence,emailLedgerExplanation,emailLedgerCategory} from './lib/emailLedger';
 import sproutBrand from './assets/brand-sprout.svg';
@@ -40,12 +40,7 @@ export function HomeTopbar({pendingCount,onNotifications,onSettings,onUpload}:{
 }
 
 function RecentIcon({transaction}:{transaction:Transaction}){
-  const c=transaction.category;
-  const food=/อาหาร|กาแฟ|เครื่องดื่ม|ร้าน/i.test(c);
-  const shop=/ซื้อ|ช้อป|สินค้า|shopping/i.test(c);
-  const ride=/รถ|เดินทาง|ขนส่ง|bts/i.test(c);
-  const Icon=transaction.type==='income'?HandCoins:food?UtensilsCrossed:shop?ShoppingBag:ride?TrainFront:Ellipsis;
-  return <span className={`mt-home-transaction-icon ${transaction.type==='income'?'is-income':food?'is-food':shop?'is-shop':ride?'is-ride':'is-other'}`} aria-hidden="true"><Icon size={18} strokeWidth={2.2}/></span>;
+  return <TransactionIcon category={transaction.category} type={transaction.type} note={transaction.note} home/>;
 }
 
 function shortDate(date:string,time?:string){
